@@ -1,0 +1,50 @@
+name: Build Windows GPLv3
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Install Qt 6.11.2
+        uses: jurplel/install-qt-action@v4
+        with:
+          version: '6.11.2'
+          arch: 'win64_msvc2022_64'
+          modules: 'qtserialport qtconnectivity qtwebsockets qtgraphs qtshadertools qt5compat qtpositioning qtlocation'
+
+      - name: Configure CMake (GPLv3)
+        shell: pwsh
+        run: |
+          cmake -B build `
+            -DPRODUCTION_OPTIMIZATION=ON `
+            -DWITH_WEBENGINE=OFF `
+            -DCMAKE_PREFIX_PATH="${{ env.Qt6_DIR }}"
+
+      - name: Build Release
+        shell: pwsh
+        run: |
+          cmake --build build --config Release --parallel
+
+      - name: Package portable folder
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path dist | Out-Null
+          $exe = Get-ChildItem -Path build -Recurse -Filter "Serial-Studio-GPL3.exe" | Select-Object -First 1
+          if (-not $exe) { throw "Serial-Studio-GPL3.exe not found!" }
+          Copy-Item $exe.FullName -Destination "dist\Serial-Studio-GPL3.exe"
+          windeployqt "dist\Serial-Studio-GPL3.exe" --qmldir=app\qml --release --compiler-runtime
+
+      - name: Upload Win11 Portable ZIP
+        uses: actions/upload-artifact@v4
+        with:
+          name: Serial-Studio-GPL3-Win11-x64
+          path: dist/
+          retention-days: 30
